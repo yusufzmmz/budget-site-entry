@@ -66,3 +66,22 @@ export function trendSeries(state, key, n) {
   }
   return out;
 }
+
+// Totals across the last n months: money in, money out, and how much of
+// it was moved to savings. The overview's "so far" strip reads this, so it
+// stays true when the household edits any month.
+export function periodTotals(state, key, n) {
+  const series = trendSeries(state, key, n);
+  let saved = 0;
+  for (const s of series) {
+    saved += bucketTotals(monthTransactions(state, s.key))[SAVINGS];
+  }
+  return {
+    firstKey: series[0]?.key,
+    lastKey: series[series.length - 1]?.key,
+    months: series.length,
+    income: series.reduce((a, s) => a + s.income, 0),
+    spent: series.reduce((a, s) => a + s.spent, 0),
+    saved,
+  };
+}

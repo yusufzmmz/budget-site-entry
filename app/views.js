@@ -2,9 +2,11 @@
 // route; forms.js wires the controls afterwards by data-action.
 
 import { CATEGORIES, NEEDS, SAVINGS, WANTS, categoryById, expenseCategories } from './data.js';
-import { clampPct, fmt, fmtDay, fmtWhole, monthLabel, pct } from './money.js';
+import { clampPct, fmt, fmtDay, fmtWhole, monthLabel, monthsBetween, pct, shiftMonth } from './money.js';
 import { donutChart, trendChart } from './charts.js';
-import { budgetRows, bucketTotals, incomeOf, monthTransactions, spentOf, trendSeries } from './totals.js';
+import { budgetRows, bucketTotals, incomeOf, monthTransactions, periodTotals, spentOf, trendSeries } from './totals.js';
+import { billRows, billsTotals } from './bills.js';
+import { monthMovers, savingsRate } from './insights.js';
 
 export function monthBar(state) {
   return `<div class="monthbar">
@@ -53,7 +55,7 @@ export function overviewView(state) {
   const rows = budgetRows(state, state.month);
   const recent = txs.slice(0, 6).map(txRow).join('');
   const goals = state.goals.map(goalMini).join('');
-  return `${monthBar(state)}${summaryCards(state)}
+  return `${monthBar(state)}${summaryCards(state)}${yearStrip(state)}${insightsPanel(state)}
   <div class="cols">
     <section class="panel"><h3>Where the money went</h3>${donutChart(rows)}</section>
     <section class="panel"><h3>Last six months</h3>${trendChart(trendSeries(state, state.month, 6))}
@@ -65,6 +67,38 @@ export function overviewView(state) {
       <p><a class="btn small" href="#/transactions">See all &amp; add your own</a></p></section>
     <section class="panel"><h3>Savings goals</h3>${goals}<p><a class="btn small" href="#/goals">Open goals</a></p></section>
   </div>`;
+}
+
+// "So far" strip: what the household has taken in, spent and saved across
+// the months behind the trend chart, so the overview answers the year as
+// well as the month.
+function yearStrip(state) {
+  const t = periodTotals(state, state.month, 6);
+  if (!t.firstKey || !t.income) return '';
+  return `<p class="ytd">${monthLabel(t.firstKey)} – ${monthLabel(t.lastKey)}:
+    <b>${fmtWhole(t.income)}</b> came in · <b>${fmtWhole(t.spent)}</b> went out ·
+    <b>${fmtWhole(t.saved)}</b> of it moved to savings.</p>`;
+}
+
+// "How this month compares": the categories that moved most against last
+// month, plus whether the savings rate held. Computed from the ledger, so
+// it follows any transaction the household adds or deletes.
+function insightsPanel(state) {
+  const movers = monthMovers(state, state.month, 3);
+  const rate = savingsRate(state, state.month);
+  const prevRate = savingsRate(state, shiftMonth(state.month, -1));
+  const rateWord = rate > prevRate ? 'up' : rate < prevRate ? 'down' : 'steady';
+  const items = movers.map((m) => {
+    const dir = m.change > 0 ? '▲' : m.change < 0 ? '▼' : '—';
+    const word = m.change > 0 ? 'more' : m.change < 0 ? 'less' : 'the same';
+    return `<li class="tx insight-row"><span class="tx-dot" style="background:${m.category.color}"></span>
+      <span class="tx-main"><b>${m.category.name}</b><small>${fmtWhole(m.before)} last month → ${fmtWhole(m.now)} this month</small></span>
+      <span class="tx-amt">${dir} ${fmtWhole(Math.abs(m.change))} <small>${Math.abs(m.pct)}% ${word}</small></span></li>`;
+  }).join('');
+  return `<section class="panel"><h3>How this month compares</h3>
+    <ul class="tx-list">${items || '<li class="empty-note">Not enough history yet to compare months.</li>'}</ul>
+    <p class="note">Savings rate ${rate}% of income this month — ${rateWord} from ${prevRate}% last month.
+    The two biggest wants, eating out and shopping, usually decide the month.</p></section>`;
 }
 
 export function txRow(t) {
@@ -102,6 +136,38 @@ export function budgetView(state) {
     ${items}</section>`;
 }
 
+export function billsView(state) {
+  const rows = billRows(state, state.month);
+  const t = billsTotals(rows);
+  const items = rows.map((r) => {
+    const c = categoryById(r.bill.category);
+    return `<li class="tx bill-row ${r.tone}">
+      <span class="tx-dot" style="background:${c.color}"></span>
+      <span class="tx-main"><b>${r.bill.name}</b>
+        <small>Due ${fmtDay(r.due)} · ${c.name}${r.bill.autopay ? ' · autopay on' : ''}</small></span>
+      <span class="tx-amt">${fmt(r.bill.amount)}</span>
+      <span class="bill-status ${r.tone}">${r.status}</span>
+      <button class="btn ghost small" data-action="toggle-bill" data-id="${r.bill.id}">${r.paid ? 'Undo' : 'Mark paid'}</button>
+    </li>`;
+  }).join('');
+  const next = t.next
+    ? `<p class="note">Next up: <b>${t.next.bill.name}</b> — ${fmt(t.next.bill.amount)}, ${t.next.status.toLowerCase()} (${fmtDay(t.next.due)}).</p>`
+    : `<p class="note">Every bill this month is ticked paid. 🎉</p>`;
+  return `${monthBar(state)}
+  <section class="cards">
+    <article class="card"><h3>Bills this month</h3><p class="big">${fmtWhole(t.total)}</p><p class="note">across ${rows.length} recurring bills</p></article>
+    <article class="card"><h3>Ticked paid</h3><p class="big">${fmtWhole(t.paid)}</p><p class="note">${rows.filter((r) => r.paid).length} of ${rows.length} bills done</p></article>
+    <article class="card"><h3>Still to pay</h3><p class="big ${t.left > 0 ? 'over' : ''}">${fmtWhole(t.left)}</p><p class="note">${t.left > 0 ? 'left before the month ends' : 'nothing outstanding'}</p></article>
+    <article class="card"><h3>Biggest bill</h3><p class="big">${fmtWhole(Math.max(...rows.map((r) => r.bill.amount)))}</p><p class="note">rent, due on the 1st</p></article>
+  </section>
+  <section class="panel"><h3>Recurring bills — ${monthLabel(state.month)}</h3>
+    ${next}
+    <ul class="tx-list">${items}</ul>
+    <p class="note">Tick each bill when you pay it — the tick lives here, the money itself is
+    recorded on the Transactions page, so the two check each other. Flip to another month to
+    see that month's bills.</p></section>`;
+}
+
 export function transactionsView(state) {
   const txs = monthTransactions(state, state.month);
   const catOptions = CATEGORIES.map((c) => `<option value="${c.id}">${c.name}</option>`).join('');
@@ -124,6 +190,7 @@ export function transactionsView(state) {
       <label class="filter-label">Show only <select id="tx-filter">
         <option value="">Every category</option>${expenseCategories().map((c) => `<option value="${c.id}">${c.name}</option>`).join('')}
         <option value="income">Income</option></select></label>
+      <label class="filter-label">Search <input id="tx-search" type="search" placeholder="e.g. GreenMart or dentist"></label>
       <ul class="tx-list" id="tx-list">${list || '<li class="empty-note">Nothing recorded this month yet.</li>'}</ul>
     </section>
   </div>`;
@@ -140,11 +207,18 @@ export function goalsView(state) {
   const cards = state.goals.map((g) => {
     const p = clampPct(g.saved, g.target);
     const done = g.saved >= g.target;
+    const left = Math.max(0, g.target - g.saved);
+    const months = Math.max(1, monthsBetween(state.month, g.due));
+    const pace = done ? 0 : Math.ceil(left / months);
+    const paceLine = done
+      ? 'Reached — spend it on what it was for, or let it roll into the next goal.'
+      : `To reach it by ${g.due}, put aside ${fmtWhole(pace)} a month from now (${months} month${months === 1 ? '' : 's'} left).`;
     return `<article class="goal-card">
       <h3>${g.name} ${done ? '<span class="badge">Reached 🎉</span>' : ''}</h3>
       <p class="big">${fmtWhole(g.saved)} <small>of ${fmtWhole(g.target)}</small></p>
       <div class="track big"><div class="fill" style="width:${p}%;background:#3d8361"></div></div>
-      <p class="note">${p}% there · target month ${g.due} · ${fmtWhole(Math.max(0, g.target - g.saved))} to go</p>
+      <p class="note">${p}% there · target month ${g.due} · ${fmtWhole(left)} to go</p>
+      <p class="note">${paceLine}</p>
       <form class="limit-form" data-action="contribute" data-id="${g.id}">
         <label>Add $ <input type="number" name="amount" min="1" step="1" value="25"></label>
         <button class="btn small" type="submit">Put money in</button>
@@ -160,7 +234,34 @@ export function goalsView(state) {
       <label>Target $<input name="target" type="number" min="1" step="1" required placeholder="1000"></label>
       <label>By month<input name="due" type="month" required value="2027-06"></label>
       <button class="btn" type="submit">Create goal</button>
-    </form></section>`;
+    </form></section>
+  <section class="panel"><h3>What-if planner</h3>
+    <p class="note">Work out what a steady habit buys: pick a monthly amount and a run of months.</p>
+    <form id="calc-form" class="stack-form inline">
+      <label>Save $ a month<input id="calc-amount" name="amount" type="number" min="1" step="5" value="100"></label>
+      <label>For how many months<input id="calc-months" name="months" type="number" min="1" step="1" value="12"></label>
+    </form>
+    <p class="calc-result" id="calc-result">${planText(state, 100, 12)}</p></section>`;
+}
+
+// One line for the what-if planner: what the habit adds up to, and which
+// open goal it would finish. forms.js calls this on every keystroke.
+export function planText(state, monthly, months) {
+  const total = monthly * months;
+  const open = state.goals
+    .filter((g) => g.saved < g.target)
+    .map((g) => ({ g, left: g.target - g.saved }))
+    .sort((a, b) => a.left - b.left);
+  const finished = open.filter((o) => o.left <= total).map((o) => o.g.name);
+  const first = open[0];
+  const firstLine = first
+    ? ` At that pace the ${first.g.name} (${fmtWhole(first.left)} to go) is done in ${Math.ceil(first.left / monthly)} months.`
+    : '';
+  if (!open.length) return `${fmtWhole(total)} saved in ${months} months — every goal is already reached.`;
+  return `${fmtWhole(monthly)} a month for ${months} months adds up to ${fmtWhole(total)}.` +
+    (finished.length
+      ? ` That finishes: ${finished.join(', ')}.`
+      : ` Not quite a whole goal yet — the nearest is the ${first.g.name}, ${fmtWhole(first.left)} to go.${firstLine}`);
 }
 
 export function guideView(state) {

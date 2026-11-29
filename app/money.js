@@ -36,6 +36,13 @@ export function shiftMonth(key, n) {
   return `${d.getFullYear()}-${mm}`;
 }
 
+// Whole months from key a to key b ("2026-11" -> "2027-06" is 7).
+export function monthsBetween(a, b) {
+  const [ya, ma] = a.split('-').map(Number);
+  const [yb, mb] = b.split('-').map(Number);
+  return (yb - ya) * 12 + (mb - ma);
+}
+
 export function todayIso() {
   const d = new Date();
   const mm = String(d.getMonth() + 1).padStart(2, '0');

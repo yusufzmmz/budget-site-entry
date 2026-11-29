@@ -116,3 +116,33 @@ export function seedGoals() {
     { id: 'goal-laptop', name: 'New laptop for Maya', target: 1100, saved: 1100, due: '2026-12' },
   ];
 }
+
+// The household's recurring bills: one row per bill that comes back every
+// month. Amounts match the transactions on the Transactions page, so the
+// checklist and the ledger agree with each other.
+export function seedBills() {
+  return [
+    { id: 'bill-rent',      name: 'Rent — Maple Street flat', category: 'rent',      amount: 1450,   dueDay: 1,  autopay: true },
+    { id: 'bill-electric',  name: 'Electric bill',            category: 'utilities', amount: 86.20,  dueDay: 3,  autopay: true },
+    { id: 'bill-metro',     name: 'Metro cards',              category: 'transport', amount: 64,     dueDay: 3,  autopay: false },
+    { id: 'bill-water',     name: 'Water bill',               category: 'utilities', amount: 38.90,  dueDay: 9,  autopay: true },
+    { id: 'bill-streaming', name: 'Streaming bundle',         category: 'fun',       amount: 27.99,  dueDay: 13, autopay: true },
+    { id: 'bill-internet',  name: 'Internet bill',            category: 'utilities', amount: 59.99,  dueDay: 16, autopay: true },
+    { id: 'bill-swimming',  name: 'Kids swimming lessons',    category: 'kids',      amount: 60,     dueDay: 22, autopay: false },
+    { id: 'bill-phone',     name: 'Phone bills',              category: 'utilities', amount: 44.50,  dueDay: 26, autopay: true },
+  ];
+}
+
+// Which bills the sample household has already ticked off in the sample
+// month (November 2026): everything due by the 16th is paid, the two later
+// bills are still open, so the Bills page opens with something left to do.
+export function seedPaidBills() {
+  return {
+    '2026-11:bill-rent': true,
+    '2026-11:bill-electric': true,
+    '2026-11:bill-metro': true,
+    '2026-11:bill-water': true,
+    '2026-11:bill-streaming': true,
+    '2026-11:bill-internet': true,
+  };
+}

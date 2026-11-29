@@ -1,9 +1,11 @@
 // forms.js — wires every control on a freshly rendered page:
 // the add-transaction and new-goal forms, limit saves, goal
-// contributions, deletions and the transaction filter.
+// contributions, bill ticks, the savings planner, deletions and the
+// transaction filter.
 
 import { categoryById } from './data.js';
 import { fmt, fmtDay } from './money.js';
+import { planText } from './views.js';
 import * as store from './store.js';
 
 export function wirePage(root, state) {
@@ -54,18 +56,38 @@ export function wirePage(root, state) {
     });
   });
 
+  root.querySelectorAll('[data-action="toggle-bill"]').forEach((btn) => {
+    btn.addEventListener('click', () => store.toggleBillPaid(btn.dataset.id, state.month));
+  });
+
+  const calcForm = root.querySelector('#calc-form');
+  const calcResult = root.querySelector('#calc-result');
+  if (calcForm && calcResult) {
+    const update = () => {
+      const f = new FormData(calcForm);
+      const monthly = Math.max(1, Number(f.get('amount')) || 0);
+      const months = Math.max(1, Number(f.get('months')) || 0);
+      calcResult.textContent = planText(store.load(), monthly, months);
+    };
+    calcForm.addEventListener('input', update);
+    calcForm.addEventListener('submit', (e) => e.preventDefault());
+  }
+
   root.querySelectorAll('[data-action="delete-tx"]').forEach((btn) => {
     btn.addEventListener('click', () => store.removeTransaction(btn.dataset.id));
   });
 
   const filter = root.querySelector('#tx-filter');
+  const search = root.querySelector('#tx-search');
   const list = root.querySelector('#tx-list');
   if (filter && list) {
-    filter.addEventListener('change', () => {
+    const renderFiltered = () => {
       const want = filter.value;
+      const q = (search?.value || '').trim().toLowerCase();
       const txs = store.load().transactions
         .filter((t) => t.date.startsWith(state.month))
         .filter((t) => !want || (want === 'income' ? t.amount > 0 : t.category === want))
+        .filter((t) => !q || t.label.toLowerCase().includes(q) || categoryById(t.category).name.toLowerCase().includes(q))
         .sort((a, b) => (a.date < b.date ? 1 : -1));
       list.innerHTML = txs.length ? txs.map((t) => {
         const c = categoryById(t.category);
@@ -73,10 +95,12 @@ export function wirePage(root, state) {
           <span class="tx-main"><b>${t.label}</b><small>${fmtDay(t.date)} · ${c.name}</small></span>
           <span class="tx-amt ${t.amount < 0 ? 'out' : 'in'}">${t.amount < 0 ? '−' : '+'}${fmt(Math.abs(t.amount))}</span>
           <button class="btn ghost small" data-action="delete-tx" data-id="${t.id}" aria-label="Delete ${t.label}">✕</button></li>`;
-      }).join('') : '<li class="empty-note">No entries in that category this month.</li>';
+      }).join('') : '<li class="empty-note">No entries match that search.</li>';
       list.querySelectorAll('[data-action="delete-tx"]').forEach((btn) => {
         btn.addEventListener('click', () => store.removeTransaction(btn.dataset.id));
       });
-    });
+    };
+    filter.addEventListener('change', renderFiltered);
+    if (search) search.addEventListener('input', renderFiltered);
   }
 }

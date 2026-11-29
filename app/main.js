@@ -1,15 +1,16 @@
 // main.js — the router. Hash routes keep every page reachable by a link
-// and working from a plain static server: #/ #/budget #/transactions
-// #/goals #/guide. Re-renders whenever the store changes.
+// and working from a plain static server: #/ #/budget #/bills
+// #/transactions #/goals #/guide. Re-renders whenever the store changes.
 
 import * as store from './store.js';
 import { shiftMonth } from './money.js';
-import { budgetView, goalsView, guideView, overviewView, transactionsView } from './views.js';
+import { billsView, budgetView, goalsView, guideView, overviewView, transactionsView } from './views.js';
 import { wirePage } from './forms.js';
 
 const ROUTES = {
   '/': overviewView,
   '/budget': budgetView,
+  '/bills': billsView,
   '/transactions': transactionsView,
   '/goals': goalsView,
   '/guide': guideView,

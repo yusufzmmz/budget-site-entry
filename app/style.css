@@ -144,6 +144,26 @@ input:focus, select:focus { outline: 2px solid var(--terra); outline-offset: 1px
 .goal-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
 .goal-head span { color: var(--soft); font-size: 0.88rem; }
 
+/* Bills */
+.bill-row .bill-status { font-weight: 700; font-size: 0.85rem; white-space: nowrap; }
+.bill-status.paid { color: var(--green); }
+.bill-status.due { color: var(--terra-dark); }
+.bill-status.overdue { color: var(--red); }
+.bill-row.overdue { background: #fdf1ec; }
+
+/* Insights */
+.insight-row small { font-variant-numeric: tabular-nums; }
+
+/* Savings planner */
+.calc-result { font-size: 1.05rem; font-weight: 600; margin-top: 12px; }
+
+/* "So far" strip on the overview */
+.ytd {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 10px 16px; margin: 0 0 16px; color: var(--soft); font-size: 0.95rem;
+}
+.ytd b { color: var(--ink); }
+
 /* Guide */
 .prose p, .prose li { max-width: 68ch; }
 .ideal-list li { margin: 7px 0; }

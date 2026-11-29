@@ -1,7 +1,7 @@
 // store.js — the household's ledger: one state object, saved to
 // localStorage on every change, seeded with the sample month on first run.
 
-import { SEED_BUDGETS, seedGoals, seedTransactions } from './data.js';
+import { SEED_BUDGETS, seedBills, seedGoals, seedPaidBills, seedTransactions } from './data.js';
 import { monthKey, todayIso } from './money.js';
 
 const STORAGE_KEY = 'hearth-ledger-v1';
@@ -14,6 +14,8 @@ function freshState() {
     transactions: seedTransactions(),
     budgets: { ...SEED_BUDGETS },
     goals: seedGoals(),
+    bills: seedBills(),
+    paidBills: seedPaidBills(),
     month: monthKey(todayIso()),
   };
 }
@@ -24,6 +26,9 @@ export function load() {
     const raw = localStorage.getItem(STORAGE_KEY);
     state = raw ? JSON.parse(raw) : freshState();
     if (!state || !Array.isArray(state.transactions)) state = freshState();
+    // States saved before the Bills page existed gain the bill list.
+    if (!Array.isArray(state.bills)) state.bills = seedBills();
+    if (!state.paidBills || typeof state.paidBills !== 'object') state.paidBills = seedPaidBills();
   } catch {
     state = freshState();
   }
@@ -78,5 +83,15 @@ export function addGoal(goal) {
 export function contribute(goalId, amount) {
   const goal = load().goals.find((g) => g.id === goalId);
   if (goal) goal.saved = Math.max(0, Math.min(goal.target, goal.saved + amount));
+  save();
+}
+
+// Tick a bill paid (or untick it) for one month. The tick lives on the
+// Bills page; the money itself stays recorded as a transaction.
+export function toggleBillPaid(billId, key) {
+  const s = load();
+  const k = `${key}:${billId}`;
+  if (s.paidBills[k]) delete s.paidBills[k];
+  else s.paidBills[k] = true;
   save();
 }
